@@ -1,0 +1,26 @@
+services:
+  app:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: billy-tracker-app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data:/app/data
+      # Mount .env so the app can read it
+      - ./.env:/app/.env
+    environment:
+      - NODE_ENV=production
+      - DATABASE_PATH=/app/data/tracker.db
+      - PORT=3000
+
+  # Layanan cloudflared dikomentari dulu agar fokus ke localhost sesuai permintaan
+  # cloudflared:
+  #   image: cloudflare/cloudflared:latest
+  #   container_name: billy-tracker-tunnel
+  #   restart: unless-stopped
+  #   command: tunnel --no-autoupdate run
+  #   environment:
+  #     - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN}

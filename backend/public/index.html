@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Progress Tracker & CV Generator</title>
+  
+  <!-- SEO Meta Tags -->
+  <meta name="description" content="Aplikasi pencatat progres harian dan generator CV otomatis yang sangat cepat dan ringan.">
+  
+  <link rel="stylesheet" href="/style.css">
+  
+  <!-- Alpine.js -->
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  
+  <!-- FontAwesome for minimal icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body x-data="trackerApp()">
+
+  <div class="app-container">
+    
+    <!-- Header (Hidden when printing CV) -->
+    <header>
+      <h1 class="brand-title">Billy Tracker</h1>
+      <p class="brand-subtitle">Catat hari ini, banggakan esok hari.</p>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="nav-tabs">
+      <button class="nav-btn" :class="{ 'active': currentTab === 'dashboard' }" @click="switchTab('dashboard')">
+        <i class="fa-solid fa-chart-line"></i> Dashboard
+      </button>
+      <button class="nav-btn" :class="{ 'active': currentTab === 'cv' }" @click="switchTab('cv')">
+        <i class="fa-regular fa-file-pdf"></i> CV Generator
+      </button>
+      <button class="nav-btn" :class="{ 'active': currentTab === 'settings' }" @click="switchTab('settings')">
+        <i class="fa-solid fa-gear"></i> Pengaturan
+      </button>
+    </nav>
+
+    <!-- Toast Notification -->
+    <div x-show="toastMsg" x-transition.opacity.duration.300ms class="glass" style="position: fixed; bottom: 20px; right: 20px; padding: 1rem 1.5rem; border-radius: 8px; z-index: 100; color: #fff; background: rgba(139, 92, 246, 0.95); box-shadow: 0 10px 20px rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.2);">
+      <span x-text="toastMsg"></span>
+    </div>
+
+    <!-- MAIN VIEW: DASHBOARD -->
+    <main x-show="currentTab === 'dashboard'" x-transition.opacity>
+      
+      <!-- Stats Cards Grid -->
+      <section x-show="stats" x-transition.scale.origin.top.duration.400ms style="margin-bottom: 2rem;">
+        <div class="stats-grid">
+          <!-- Card 1: Target 10 Juta -->
+          <div class="stats-card glass">
+            <div class="stats-card-title"><i class="fa-solid fa-bullseye" style="color: var(--accent-primary);"></i> Target 10 Juta</div>
+            <div class="stats-card-value" x-text="'Rp ' + (stats ? stats.total_income.toLocaleString('id-ID') : '0')"></div>
+            <div class="stats-card-sub" x-text="'Sisa: Rp ' + (stats ? stats.remaining_income.toLocaleString('id-ID') : '0')"></div>
+            
+            <!-- Progress Bar -->
+            <div class="progress-bar-container">
+              <div class="progress-bar" :style="`width: ${stats ? Math.min(100, (stats.total_income / stats.target_income) * 100) : 0}%`"></div>
+            </div>
+            <div style="display: flex; justify-content: flex-end; margin-top: 0.25rem;">
+              <span class="progress-percentage" x-text="stats ? Math.round((stats.total_income / stats.target_income) * 100) + '%' : '0%'"></span>
+            </div>
+          </div>
+
+          <!-- Card 2: Aktivitas Belajar -->
+          <div class="stats-card glass">
+            <div class="stats-card-title"><i class="fa-solid fa-fire" style="color: #f97316;"></i> Konsistensi Belajar</div>
+            <div class="stats-card-value" x-text="stats ? stats.learning_days_active_7d + ' Hari' : '0 Hari'"></div>
+            <div class="stats-card-sub">Aktif belajar seminggu ini</div>
+          </div>
+
+          <!-- Card 3: Keuangan -->
+          <div class="stats-card glass">
+            <div class="stats-card-title"><i class="fa-solid fa-wallet" style="color: var(--accent-secondary);"></i> Pendapatan</div>
+            <div class="stats-card-value" x-text="'Rp ' + (stats ? stats.income_this_month.toLocaleString('id-ID') : '0')"></div>
+            <div class="stats-card-sub" x-text="'Hari ini: +Rp ' + (stats ? stats.income_today.toLocaleString('id-ID') : '0')"></div>
+          </div>
+
+          <!-- Card 4: Kelayakan Target (Span 3 Columns on Desktop) -->
+          <div class="stats-card glass block-span">
+            <div class="stats-card-title" style="display: flex; align-items: center; justify-content: space-between;">
+              <span><i class="fa-solid fa-circle-nodes" style="color: var(--success);"></i> Proyeksi Kelayakan Target</span>
+              <span class="badge" 
+                    :class="stats && stats.readiness_status.includes('SANGAT') ? 'badge-pencapaian' : (stats && stats.readiness_status.includes('OTW') ? 'badge-kerja' : 'badge-lainnya')"
+                    x-text="stats ? stats.readiness_status : '-'"></span>
+            </div>
+            <p class="stats-card-desc" style="margin-top: 0.5rem; line-height: 1.5; color: var(--text-secondary); font-size: 0.95rem;" x-text="stats ? stats.readiness_message : '-'"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Input Form -->
+      <section class="form-card glass">
+        <h3><i class="fa-solid fa-plus-circle"></i> Catat Progres Baru</h3>
+        <p class="brand-subtitle" style="margin-bottom: 1.5rem;">Apa yang berhasil kamu pelajari atau capai hari ini?</p>
+        
+        <form @submit.prevent="saveProgress">
+          <div class="form-group">
+            <label for="title">Judul / Aktivitas</label>
+            <input type="text" id="title" class="form-control" x-model="formData.title" placeholder="Cth: Menyelesaikan modul CSS Dasar / Tarik 5 orderan gopay" required>
+          </div>
+          
+          <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+            <div class="form-group" style="flex: 1; min-width: 150px;">
+              <label for="category">Kategori</label>
+              <select id="category" class="form-control" x-model="formData.category">
+                <template x-for="cat in categories" :key="cat">
+                  <option :value="cat" x-text="cat"></option>
+                </template>
+              </select>
+            </div>
+            <div class="form-group" style="flex: 1; min-width: 150px;">
+              <label for="date">Tanggal</label>
+              <input type="date" id="date" class="form-control" x-model="formData.date" required>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="income">Pendapatan (Rp) (Opsional jika ngojol/kerja/menghasilkan)</label>
+            <input type="number" id="income" class="form-control" x-model="formData.income" placeholder="Cth: 150000">
+          </div>
+          
+          <div class="form-group">
+            <label for="desc">Deskripsi (Opsional)</label>
+            <textarea id="desc" class="form-control" x-model="formData.description" placeholder="Catatan tambahan..."></textarea>
+          </div>
+          
+          <button type="submit" class="btn btn-primary" :disabled="loading">
+            <span x-show="!loading"><i class="fa-solid fa-paper-plane"></i> Simpan Catatan</span>
+            <span x-show="loading" class="loader"></span>
+          </button>
+        </form>
+      </section>
+
+      <!-- Timeline -->
+      <section>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+          <h3>Riwayat Progres</h3>
+          <span x-show="loading" class="loader" style="width: 1rem; height: 1rem; border-width: 2px;"></span>
+        </div>
+
+        <div x-show="progressList.length === 0 && !loading" style="text-align: center; color: var(--text-muted); padding: 2rem;">
+          Belum ada catatan progres. Yuk, mulai catat sekarang!
+        </div>
+
+        <div class="timeline" x-show="progressList.length > 0">
+          <template x-for="(item, index) in progressList" :key="item.id">
+            <div class="timeline-item" :style="`animation-delay: ${index * 0.1}s`">
+              <div class="timeline-dot"></div>
+              <div class="timeline-content glass">
+                <div class="timeline-header">
+                  <h4 class="timeline-title" x-text="item.title"></h4>
+                  <div class="timeline-meta">
+                    <span class="badge" :class="getBadgeClass(item.category)" x-text="item.category"></span>
+                    <span x-show="item.income > 0" class="badge badge-income" x-text="'+ Rp ' + item.income.toLocaleString('id-ID')"></span>
+                    <span class="timeline-date" x-text="item.date"></span>
+                  </div>
+                </div>
+                <div class="timeline-body" x-text="item.description" x-show="item.description"></div>
+                <div class="timeline-actions">
+                  <button class="btn-icon delete" @click="deleteProgress(item.id)" title="Hapus">
+                    <i class="fa-solid fa-trash"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+      </section>
+    </main>
+
+    <!-- MAIN VIEW: CV GENERATOR -->
+    <main x-show="currentTab === 'cv'" x-transition.opacity>
+      
+      <div class="print-actions glass" style="padding: 1.5rem; border-radius: var(--radius-md); margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+        <div>
+          <h3 style="margin-bottom: 0.5rem;"><i class="fa-solid fa-print"></i> Mode Cetak CV</h3>
+          <p class="brand-subtitle" style="font-size: 0.9rem;">Simpan CV terpilih ke format PDF atau salin langsung ke Canva.</p>
+        </div>
+        <div style="display: flex; gap: 0.5rem; width: 100%; justify-content: flex-end; max-width: 320px;">
+          <button class="btn btn-secondary" style="width: auto; flex: 1;" @click="copyToCanva" :disabled="loading">
+            <i class="fa-solid fa-copy"></i> Salin untuk Canva
+          </button>
+          <button class="btn btn-primary" style="width: auto; flex: 1;" @click="printCV" :disabled="loading">
+            <i class="fa-solid fa-file-pdf"></i> Simpan PDF
+          </button>
+        </div>
+      </div>
+
+      <!-- CV Item Selector Checklist -->
+      <div class="cv-selector-card glass" x-show="cvData" x-transition style="padding: 1.5rem; border-radius: var(--radius-md); margin-bottom: 1.5rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.75rem;">
+          <h4 style="margin: 0; font-size: 1rem;"><i class="fa-solid fa-list-check" style="color: var(--accent-primary); margin-right: 0.5rem;"></i> Pilih Progres untuk Ditampilkan di CV</h4>
+          <div style="display: flex; gap: 0.5rem;">
+            <button class="btn btn-secondary" style="width: auto; padding: 0.35rem 0.75rem; font-size: 0.75rem; font-weight: 500;" @click="toggleAllCvItems(true)">Pilih Semua</button>
+            <button class="btn btn-secondary" style="width: auto; padding: 0.35rem 0.75rem; font-size: 0.75rem; font-weight: 500;" @click="toggleAllCvItems(false)">Hapus Semua</button>
+          </div>
+        </div>
+        
+        <div class="selector-groups" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.5rem; max-height: 200px; overflow-y: auto; padding-right: 0.5rem;">
+          <!-- Pengalaman Kerja Group -->
+          <div x-show="cvData.pengalaman_kerja.length > 0">
+            <h5 style="color: var(--accent-secondary); margin-bottom: 0.5rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700;">Kerja / Ngojol</h5>
+            <div style="display: flex; flex-direction: column; gap: 0.35rem;">
+              <template x-for="item in cvData.pengalaman_kerja" :key="item.id">
+                <label style="display: flex; align-items: flex-start; gap: 0.5rem; font-size: 0.85rem; color: var(--text-secondary); cursor: pointer; line-height: 1.4;">
+                  <input type="checkbox" :value="item.id" x-model="selectedCvItems" style="margin-top: 0.2rem; cursor: pointer;">
+                  <span x-text="item.title"></span>
+                </label>
+              </template>
+            </div>
+          </div>
+
+          <!-- Pembelajaran Group -->
+          <div x-show="cvData.pembelajaran.length > 0">
+            <h5 style="color: var(--accent-primary); margin-bottom: 0.5rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700;">Belajar / Kursus</h5>
+            <div style="display: flex; flex-direction: column; gap: 0.35rem;">
+              <template x-for="item in cvData.pembelajaran" :key="item.id">
+                <label style="display: flex; align-items: flex-start; gap: 0.5rem; font-size: 0.85rem; color: var(--text-secondary); cursor: pointer; line-height: 1.4;">
+                  <input type="checkbox" :value="item.id" x-model="selectedCvItems" style="margin-top: 0.2rem; cursor: pointer;">
+                  <span x-text="item.title"></span>
+                </label>
+              </template>
+            </div>
+          </div>
+
+          <!-- Pencapaian & Skill Group -->
+          <div x-show="(cvData.pencapaian.length + cvData.skill.length) > 0">
+            <h5 style="color: var(--success); margin-bottom: 0.5rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700;">Pencapaian & Skill</h5>
+            <div style="display: flex; flex-direction: column; gap: 0.35rem;">
+              <template x-for="item in [...cvData.pencapaian, ...cvData.skill]" :key="item.id">
+                <label style="display: flex; align-items: flex-start; gap: 0.5rem; font-size: 0.85rem; color: var(--text-secondary); cursor: pointer; line-height: 1.4;">
+                  <input type="checkbox" :value="item.id" x-model="selectedCvItems" style="margin-top: 0.2rem; cursor: pointer;">
+                  <span x-text="item.title"></span>
+                </label>
+              </template>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- CV Document View -->
+      <div class="cv-document" x-show="cvData">
+        
+        <div class="cv-header">
+          <h1 class="cv-name" x-text="cvData.profil.nama"></h1>
+          <div class="cv-role" x-text="cvData.profil.pekerjaan"></div>
+          <p class="cv-desc" x-text="cvData.profil.deskripsi"></p>
+        </div>
+
+        <!-- Section: Pengalaman Kerja -->
+        <div class="cv-section">
+          <h2 class="cv-section-title"><i class="fa-solid fa-briefcase"></i> Pengalaman Kerja & Proyek</h2>
+          
+          <template x-for="item in cvData.pengalaman_kerja" :key="item.id">
+            <div class="cv-item" x-show="selectedCvItems.includes(item.id)" x-transition>
+              <div class="cv-item-header">
+                <span class="cv-item-title" x-text="item.title"></span>
+                <span class="cv-item-date" x-text="item.date"></span>
+              </div>
+              <div class="cv-item-desc" x-text="item.description"></div>
+            </div>
+          </template>
+          
+          <div x-show="cvData.pengalaman_kerja.filter(i => selectedCvItems.includes(i.id)).length === 0" class="cv-empty">
+            Tidak ada pengalaman kerja terpilih yang ditampilkan.
+          </div>
+        </div>
+
+        <!-- Section: Riwayat Pembelajaran -->
+        <div class="cv-section">
+          <h2 class="cv-section-title"><i class="fa-solid fa-graduation-cap"></i> Riwayat Pembelajaran</h2>
+          
+          <template x-for="item in cvData.pembelajaran" :key="item.id">
+            <div class="cv-item" x-show="selectedCvItems.includes(item.id)" x-transition>
+              <div class="cv-item-header">
+                <span class="cv-item-title" x-text="item.title"></span>
+                <span class="cv-item-date" x-text="item.date"></span>
+              </div>
+              <div class="cv-item-desc" x-text="item.description"></div>
+            </div>
+          </template>
+          
+          <div x-show="cvData.pembelajaran.filter(i => selectedCvItems.includes(i.id)).length === 0" class="cv-empty">
+            Tidak ada riwayat pembelajaran terpilih yang ditampilkan.
+          </div>
+        </div>
+
+        <!-- Section: Pencapaian & Skill -->
+        <div class="cv-section">
+          <h2 class="cv-section-title"><i class="fa-solid fa-trophy"></i> Pencapaian & Skill Baru</h2>
+          
+          <template x-for="item in [...cvData.pencapaian, ...cvData.skill]" :key="item.id">
+            <div class="cv-item" x-show="selectedCvItems.includes(item.id)" x-transition>
+              <div class="cv-item-header">
+                <span class="cv-item-title" x-text="item.title"></span>
+                <span class="cv-item-date" x-text="item.date"></span>
+              </div>
+              <div class="cv-item-desc" x-text="item.description"></div>
+            </div>
+          </template>
+          
+          <div x-show="[...cvData.pencapaian, ...cvData.skill].filter(i => selectedCvItems.includes(i.id)).length === 0" class="cv-empty">
+            Tidak ada pencapaian atau skill terpilih yang ditampilkan.
+          </div>
+        </div>
+
+      </div>
+
+    </main>
+
+    <!-- MAIN VIEW: SETTINGS -->
+    <main x-show="currentTab === 'settings'" x-transition.opacity>
+      <section class="form-card glass">
+        <div class="settings-section">
+          <h3><i class="fa-solid fa-download"></i> Ekspor Data</h3>
+          <p class="brand-subtitle" style="margin-bottom: 1rem;">Unduh semua catatan progres kamu sebagai file JSON untuk dibackup atau dipindah ke perangkat lain.</p>
+          <button class="btn btn-primary" @click="exportData">
+            <i class="fa-solid fa-file-export"></i> Ekspor (Download JSON)
+          </button>
+        </div>
+        
+        <hr style="border-color: var(--border-color); margin: 2rem 0;">
+
+        <div class="settings-section">
+          <h3><i class="fa-solid fa-upload"></i> Impor Data</h3>
+          <p class="brand-subtitle" style="margin-bottom: 1rem;">Pilih file backup JSON (hasil Ekspor) untuk menggabungkan data ke perangkat ini.</p>
+          <input type="file" id="importFile" accept=".json" style="display:none" @change="importData">
+          <button class="btn btn-secondary" onclick="document.getElementById('importFile').click()">
+            <i class="fa-solid fa-folder-open"></i> Pilih File JSON
+          </button>
+        </div>
+      </section>
+    </main>
+
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
